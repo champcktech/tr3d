@@ -1,0 +1,6 @@
+{
+  "name": "3D Power Transformer Viewer",
+  "description": "แบบจำลองหม้อแปลงไฟฟ้า 3 มิติแบบโต้ตอบได้ พร้อมโหมดผ่าตัดขวาง ป้ายชื่อ และคำอธิบายส่วนประกอบทั้ง 14 ชิ้น",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

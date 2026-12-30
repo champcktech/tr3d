@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>แบบจำลองหม้อแปลงไฟฟ้า 3 มิติ | 3D Power Transformer Viewer</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Prompt -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Three.js & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <style>
+        body {
+            font-family: 'Prompt', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background-color: #f1f5f9;
+            user-select: none;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+        /* 3D HTML Overlay Labels */
+        .label-3d {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            background: rgba(15, 23, 42, 0.85);
+            color: #f8fafc;
+            padding: 3px 9px;
+            border-radius: 9999px;
+            font-size: 11px;
+            font-weight: 500;
+            white-space: nowrap;
+            cursor: pointer;
+            pointer-events: auto;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+            transition: background 0.2s, transform 0.2s, border-color 0.2s;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .label-3d::before {
+            content: '';
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background-color: #38bdf8;
+            display: inline-block;
+        }
+        .label-3d:hover, .label-3d.active {
+            background: #0284c7;
+            border-color: #ffffff;
+            transform: translate(-50%, -50%) scale(1.08);
+            z-index: 20;
+        }
+        .label-3d.active::before {
+            background-color: #fde047;
+        }
+        /* Custom scrollbar for part list */
+        .custom-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800">
+
+    <!-- 3D Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- 3D Labels Container -->
+    <div id="labels-container" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+    <!-- Top Header Bar -->
+    <header class="fixed top-4 left-4 right-4 md:right-auto z-30 flex items-center justify-between gap-3 bg-white/90 backdrop-blur-md px-4 py-3 rounded-2xl shadow-lg border border-slate-200/80">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-blue-700 text-white flex items-center justify-center shadow-md">
+                <i class="fa-solid fa-bolt text-lg"></i>
+            </div>
+            <div>
+                <h1 class="text-sm sm:text-base font-bold text-slate-900 leading-tight">หม้อแปลงไฟฟ้า 3 มิติ (3D)</h1>
+                <p class="text-[11px] sm:text-xs text-slate-500">ลากเพื่อหมุน 360° • เลื่อนลูกกลิ้งเพื่อซูม • คลิกขวาเพื่อเลื่อน</p>
+            </div>
+        </div>
+        <!-- Mobile Menu Toggle -->
+        <button id="btn-toggle-sidebar" class="md:hidden w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition">
+            <i class="fa-solid fa-sliders"></i>
+        </button>
+    </header>
+
+    <!-- Bottom Floating Quick Controls -->
+    <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 flex flex-wrap justify-center items-center gap-2 bg-white/90 backdrop-blur-md p-2 rounded-2xl shadow-xl border border-slate-200/80 max-w-[95vw]">
+        <button id="btn-cutaway" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition bg-sky-600 text-white shadow-sm hover:bg-sky-700">
+            <i class="fa-solid fa-cube"></i>
+            <span>โหมดผ่าตัดขวาง</span>
+        </button>
+        <button id="btn-oil" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition bg-amber-500 text-white shadow-sm hover:bg-amber-600">
+            <i class="fa-solid fa-droplet"></i>
+            <span>น้ำมันหม้อแปลง</span>
+        </button>
+        <button id="btn-labels" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition bg-slate-800 text-white shadow-sm hover:bg-slate-900">
+            <i class="fa-solid fa-tags"></i>
+            <span>ป้ายชื่อ</span>
+        </button>
+        <button id="btn-rotate" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200">
+            <i class="fa-solid fa-rotate"></i>
+            <span>หมุนอัตโนมัติ</span>
+        </button>
+        <button id="btn-reset" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200" title="รีเซ็ตมุมมอง">
+            <i class="fa-solid fa-crosshairs"></i>
+            <span class="hidden sm:inline">รีเซ็ตมุมมอง</span>
+        </button>
+    </div>
+
+    <!-- Right Sidebar: Part List -->
+    <aside id="sidebar" class="fixed top-20 md:top-4 right-4 bottom-24 md:bottom-4 w-72 z-30 bg-white/90 backdrop-blur-md rounded-2xl shadow-xl border border-slate-200/80 flex flex-col transition-transform duration-300 translate-x-[120%] md:translate-x-0">
+        <div class="p-4 border-b border-slate-200/70 flex items-center justify-between">
+            <div>
+                <h2 class="text-sm font-bold text-slate-900">ส่วนประกอบหม้อแปลง</h2>
+                <p class="text-[11px] text-slate-500">คลิกที่รายการเพื่อโฟกัสและอ่านข้อมูล</p>
+            </div>
+            <span class="text-xs font-semibold bg-sky-100 text-sky-700 px-2 py-0.5 rounded-full">14 ชิ้น</span>
+        </div>
+        <div id="part-list" class="flex-1 overflow-y-auto p-2 space-y-1 custom-scroll">
+            <!-- Populated by JS -->
+        </div>
+    </aside>
+
+    <!-- Info Card Popup (Left Bottom) -->
+    <div id="info-card" class="fixed bottom-24 md:bottom-6 left-4 z-30 w-[calc(100vw-2rem)] sm:w-80 bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-sky-200 p-4 transition-all duration-300 opacity-0 pointer-events-none translate-y-4">
+        <div class="flex items-start justify-between gap-2 mb-2">
+            <div>
+                <span id="info-category" class="inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 mb-1">ส่วนประกอบ</span>
+                <h3 id="info-title-th" class="text-base font-bold text-slate-900 leading-tight">ชื่อส่วนประกอบ</h3>
+                <p id="info-title-en" class="text-xs text-slate-500 font-medium">Component Name</p>
+            </div>
+            <button id="btn-close-info" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition shrink-0">
+                <i class="fa-solid fa-xmark text-sm"></i>
+            </button>
+        </div>
+        <p id="info-desc" class="text-xs sm:text-sm text-slate-600 leading-relaxed mt-2">
+            คำอธิบายหน้าที่การทำงาน...
+        </p>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. ข้อมูลส่วนประกอบทั้ง 14 ชิ้น (Thai + EN)
+        // ==========================================
+        const PARTS_DATA = [
+            {
+                id: 'core',
+                th: 'แกนเหล็ก',
+                en: 'Magnetic Core',
+                category: 'ส่วนประกอบภายใน (Active Parts)',
+                desc: 'ทำจากแผ่นเหล็กซิลิคอนเคลือบฉนวนอัดซ้อนกันเป็น 3 เสา เพื่อลดการสูญเสียจากกระแสไหลวน (Eddy Current Loss) ทำหน้าที่เป็นเส้นทางเดินของเส้นแรงแม่เหล็กเชื่อมระหว่างขดลวดแรงสูงและแรงต่ำ',
+                labelPos: new THREE.Vector3(0, 1.35, 0.3),
+                camPos: new THREE.Vector3(1.8, 1.8, 4.2),
+                target: new THREE.Vector3(0, 1.1, 0)
+            },
+            {
+                id: 'hv_winding',
+                th: 'ขดลวดแรงสูง',
+                en: 'HV Winding',
+                category: 'ส่วนประกอบภายใน (Active Parts)',
+                desc: 'ขดลวดตัวนำทองแดงด้านนอก พันรอบแกนเหล็กและหุ้มด้วยฉนวนกระดาษ มีจำนวนรอบมากกว่ารับแรงดันไฟฟ้าสูง (เช่น 22 kV หรือ 33 kV) เพื่อแปลงลงเป็นแรงดันต่ำ',
+                labelPos: new THREE.Vector3(1.05, 1.05, 0.55),
+                camPos: new THREE.Vector3(2.8, 1.8, 3.8),
+                target: new THREE.Vector3(0.75, 1.05, 0)
+            },
+            {
+                id: 'lv_winding',
+                th: 'ขดลวดแรงต่ำ',
+                en: 'LV Winding',
+                category: 'ส่วนประกอบภายใน (Active Parts)',
+                desc: 'ขดลวดตัวนำทองแดงด้านใน อยู่ใกล้แกนเหล็กมากกว่าขดลวดแรงสูง มีจำนวนรอบน้อยกว่าแต่หน้าตัดตัวนำใหญ่กว่า เพื่อจ่ายกระแสไฟฟ้าสูงที่แรงดันต่ำ (เช่น 400/230 V)',
+                labelPos: new THREE.Vector3(-0.78, 0.85, 0.48),
+                camPos: new THREE.Vector3(-2.4, 1.5, 3.6),
+                target: new THREE.Vector3(-0.75, 0.9, 0)
+            },
+            {
+                id: 'oil',
+                th: 'น้ำมันหม้อแปลง',
+                en: 'Transformer Oil',
+                category: 'ระบบฉนวนและระบายความร้อน',
+                desc: 'น้ำมันแร่หรือน้ำมันเอสเทอร์ที่บรรจุเต็มตัวถัง ทำหน้าที่ 2 อย่างคือเป็นฉนวนไฟฟ้าป้องกันการอาร์ก และเป็นตัวกลางพาความร้อนจากขดลวดไปถ่ายเทที่ครีบระบายความร้อน',
+                labelPos: new THREE.Vector3(1.15, 0.4, 0.95),
+                camPos: new THREE.Vector3(3.2, 1.3, 4.2),
+                target: new THREE.Vector3(0.5, 0.7, 0.5)
+            },
+            {
+                id: 'tank',
+                th: 'ตัวถังหม้อแปลง',
+                en: 'Main Tank',
+                category: 'โครงสร้างภายนอก',
+                desc: 'ถังเหล็กแผ่นหนาเชื่อมประกอบอย่างแข็งแรง ปิดผนึกด้วยฝาบนที่ยึดด้วยโบลต์ เพื่อบรรจุแกนเหล็ก ขดลวด และน้ำมัน พร้อมป้องกันความชื้นและสิ่งสกปรกจากภายนอก',
+                labelPos: new THREE.Vector3(-1.45, 0.35, 1.05),
+                camPos: new THREE.Vector3(-4.5, 2.5, 5.2),
+                target: new THREE.Vector3(0, 1.0, 0)
+            },
+            {
+                id: 'radiator',
+                th: 'ครีบระบายความร้อน',
+                en: 'Cooling Radiators',
+                category: 'ระบบระบายความร้อน',
+                desc: 'แผงครีบเหล็กบางที่ติดตั้งข้างตัวถังหม้อแปลง เพื่อเพิ่มพื้นที่ผิวสัมผัสกับอากาศ ช่วยระบายความร้อนจากน้ำมันหม้อแปลงออกสู่สิ่งแวดล้อมได้อย่างมีประสิทธิภาพ',
+                labelPos: new THREE.Vector3(-2.05, 1.15, 0.1),
+                camPos: new THREE.Vector3(-4.8, 1.8, 3.0),
+                target: new THREE.Vector3(-1.7, 1.1, 0)
+            },
+            {
+                id: 'conservator',
+                th: 'ถังพักน้ำมัน',
+                en: 'Conservator Tank',
+                category: 'อุปกรณ์ประกอบด้านบน',
+                desc: 'ถังทรงกระบอกติดตั้งเหนือตัวถังหลัก ทำหน้าที่รองรับการขยายตัวและหดตัวของน้ำมันเมื่ออุณหภูมิเปลี่ยนแปลง พร้อมเกจวัดระดับน้ำมัน (Oil Level Gauge) ด้านข้าง',
+                labelPos: new THREE.Vector3(1.05, 3.85, -0.88),
+                camPos: new THREE.Vector3(3.6, 4.1, 3.2),
+                target: new THREE.Vector3(0.95, 3.45, -0.85)
+            },
+            {
+                id: 'buchholz',
+                th: 'บุคโฮลซ์รีเลย์',
+                en: 'Buchholz Relay',
+                category: 'อุปกรณ์ป้องกัน',
+                desc: 'รีเลย์ป้องกันติดตั้งบนท่อเชื่อมระหว่างตัวถังหลักกับถังพักน้ำมัน ตรวจจับฟองก๊าซที่เกิดจากการอาร์กหรือความร้อนสูงผิดปกติภายใน รวมถึงการรั่วซึมของน้ำมันอย่างรวดเร็ว',
+                labelPos: new THREE.Vector3(0.85, 2.75, -0.58),
+                camPos: new THREE.Vector3(2.8, 3.2, 2.2),
+                target: new THREE.Vector3(0.8, 2.75, -0.68)
+            },
+            {
+                id: 'breather',
+                th: 'ชุดกรองความชื้น',
+                en: 'Breather (Silica Gel)',
+                category: 'อุปกรณ์ประกอบด้านบน',
+                desc: 'กระบอกแก้วบรรจุเม็ดซิลิกาเจล (Silica Gel) สีน้ำเงิน ต่อเข้ากับท่อหายใจของถังพักน้ำมัน เพื่อดักจับความชื้นในอากาศไม่ให้เข้าไปปะปนกับน้ำมันหม้อแปลง',
+                labelPos: new THREE.Vector3(2.05, 3.05, -0.88),
+                camPos: new THREE.Vector3(4.2, 3.3, 1.9),
+                target: new THREE.Vector3(1.95, 3.0, -0.88)
+            },
+            {
+                id: 'hv_bushing',
+                th: 'บุชชิ่งแรงสูง',
+                en: 'HV Bushings',
+                category: 'จุดต่อไฟฟ้า',
+                desc: 'ลูกถ้วยฉนวนพอร์ซเลนสีน้ำตาลทรงสูง 3 ตัวพร้อมขั้วทองเหลือง ทำหน้าที่เป็นทางผ่านของสายไฟฟ้าแรงสูง 3 เฟสเข้าสู่ขดลวดภายใน โดยป้องกันไฟฟ้ารั่วลงโครงถัง',
+                labelPos: new THREE.Vector3(-0.6, 3.18, -0.38),
+                camPos: new THREE.Vector3(-2.6, 3.5, 2.8),
+                target: new THREE.Vector3(-0.6, 2.6, -0.38)
+            },
+            {
+                id: 'lv_bushing',
+                th: 'บุชชิ่งแรงต่ำ',
+                en: 'LV Bushings',
+                category: 'จุดต่อไฟฟ้า',
+                desc: 'ลูกถ้วยฉนวนสีน้ำตาลขนาดสั้นกว่า 4 ตัว (3 เฟส + 1 นิวทรัล) สำหรับจ่ายไฟฟ้าแรงต่ำออกจากหม้อแปลงไปยังระบบจำหน่ายหรือตู้โหลด',
+                labelPos: new THREE.Vector3(0.2, 2.58, 0.52),
+                camPos: new THREE.Vector3(0.2, 3.2, 3.6),
+                target: new THREE.Vector3(0.2, 2.3, 0.52)
+            },
+            {
+                id: 'prd',
+                th: 'วาล์วระบายแรงดัน',
+                en: 'Pressure Relief Device',
+                category: 'อุปกรณ์ป้องกัน',
+                desc: 'วาล์วสปริงบนฝาถัง ทำหน้าที่เปิดระบายแรงดันส่วนเกินออกทันทีหากเกิดการลัดวงจรภายในจนน้ำมันเดือดและเกิดก๊าซ เพื่อป้องกันไม่ให้ตัวถังหม้อแปลงระเบิด',
+                labelPos: new THREE.Vector3(-1.05, 2.48, 0.48),
+                camPos: new THREE.Vector3(-2.8, 3.0, 2.5),
+                target: new THREE.Vector3(-1.05, 2.25, 0.48)
+            },
+            {
+                id: 'buchholz',
+                th: 'บุคโฮลซ์รีเลย์',
+                en: 'Buchholz Relay',
+                category: 'อุปกรณ์ป้องกัน',
+                desc: 'รีเลย์ป้องกันติดตั้งบนท่อเชื่อมระหว่างตัวถังหลักกับถังพักน้ำมัน ตรวจจับฟองก๊าซที่เกิดจากการอาร์กหรือความร้อนสูงผิดปกติภายใน รวมถึงการรั่วซึมของน้ำมันอย่างรวดเร็ว',
+                labelPos: new THREE.Vector3(0.55, 2.68, -0.42),
+                camPos: new THREE.Vector3(2.5, 3.1, 2.3),
+                target: new THREE.Vector3(0.45, 2.65, -0.45)
+            },
+            {
+                id: 'breather',
+                th: 'ชุดกรองความชื้น',
+                en: 'Breather (Silica Gel)',
+                category: 'อุปกรณ์ประกอบด้านบน',
+                desc: 'กระบอกแก้วบรรจุเม็ดซิลิกาเจล (Silica Gel) สีน้ำเงิน ต่อเข้ากับท่อหายใจของถังพักน้ำมัน เพื่อดักจับความชื้นในอากาศไม่ให้เข้าไปปะปนกับน้ำมันหม้อแปลง',
+                labelPos: new THREE.Vector3(1.95, 2.95, -0.45),
+                camPos: new THREE.Vector3(3.9, 3.0, 2.1),
+                target: new THREE.Vector3(1.9, 2.85, -0.45)
+            },
+            {
+                id: 'hv_bushing',
+                th: 'บุชชิ่งแรงสูง',
+                en: 'HV Bushings',
+                category: 'จุดต่อไฟฟ้า',
+                desc: 'ลูกถ้วยฉนวนพอร์ซเลนสีน้ำตาลทรงสูง 3 ตัวพร้อมขั้วทองเหลือง ทำหน้าที่เป็นทางผ่านของสายไฟฟ้าแรงสูง 3 เฟสเข้าสู่ขดลวดภายใน โดยป้องกันไฟฟ้ารั่วลงโครงถัง',
+                labelPos: new THREE.Vector3(-0.75, 2.95, -0.45),
+                camPos: new THREE.Vector3(-2.6, 3.5, 2.8),
+                target: new THREE.Vector3(-0.5, 2.55, -0.45)
+            },
+            {
+                id: 'lv_bushing',
+                th: 'บุชชิ่งแรงต่ำ',
+                en: 'LV Bushings',
+                category: 'จุดต่อไฟฟ้า',
+                desc: 'ลูกถ้วยฉนวนสีน้ำตาลขนาดสั้นกว่า 4 ตัว (3 เฟส + 1 นิวทรัล) สำหรับจ่ายไฟฟ้าแรงต่ำออกจากหม้อแปลงไปยังระบบจำหน่ายหรือตู้โหลด',
+                labelPos: new THREE.Vector3(-0.2, 2.48, 0.55),
+                camPos: new THREE.Vector3(-0.8, 3.2, 3.4),
+                target: new THREE.Vector3(-0.2, 2.25, 0.45)
+            },
+            {
+                id: 'prd',
+                th: 'วาล์วระบายแรงดัน',
+                en: 'Pressure Relief Device',
+                category: 'อุปกรณ์ป้องกัน',
+                desc: 'วาล์วสปริงบนฝาถัง ทำหน้าที่เปิดระบายแรงดันส่วนเกินออกทันทีหากเกิดการลัดวงจรภายในจนน้ำมันเดือดและเกิดก๊าซ เพื่อป้องกันไม่ให้ตัวถังหม้อแปลงระเบิด',
+                labelPos: new THREE.Vector3(-1.1, 2.38, 0.42),
+                camPos: new THREE.Vector3(-2.8, 3.0, 2.5),
+                target: new THREE.Vector3(-1.05, 2.2, 0.4)
+            },
+            {
+                id: 'tap_changer',
+                th: 'ชุดปรับแท็ป',
+                en: 'Tap Changer',
+                category: 'อุปกรณ์ควบคุมแรงดัน',
+                desc: 'กลไกปรับจำนวนรอบขดลวดแรงสูงเพื่อชดเชยและรักษาระดับแรงดันไฟฟ้าด้านออกให้คงที่ตามความต้องการของระบบไฟฟ้า',
+                labelPos: new THREE.Vector3(1.12, 1.78, 0.15),
+                camPos: new THREE.Vector3(3.0, 2.3, 2.8),
+                target: new THREE.Vector3(0.95, 1.72, 0)
+            },
+            {
+                id: 'drain_valve',
+                th: 'วาล์วถ่ายน้ำมัน',
+                en: 'Drain Valve',
+                category: 'อุปกรณ์บำรุงรักษา',
+                desc: 'วาล์วอุตสาหกรรมพร้อมมือหมุนสีน้ำเงินอยู่บริเวณด้านล่างของตัวถัง ใช้สำหรับถ่ายน้ำมันหม้อแปลงออกหรือเก็บตัวอย่างน้ำมันไปทดสอบคุณภาพทางไฟฟ้า',
+                labelPos: new THREE.Vector3(-1.58, 0.25, 0.65),
+                camPos: new THREE.Vector3(-3.3, 0.9, 2.6),
+                target: new THREE.Vector3(-1.5, 0.25, 0.65)
+            }
+        ];
+
+        // ==========================================
+        // 2. ตั้งค่า Three.js Scene, Camera, Renderer
+        // ==========================================
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xf1f5f9);
+        scene.fog = new THREE.Fog(0xf1f5f9, 12, 28);
+
+        const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+        const defaultCamPos = new THREE.Vector3(4.8, 3.6, 6.2);
+        const defaultTarget = new THREE.Vector3(0, 1.45, 0);
+        camera.position.copy(defaultCamPos);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.05;
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.target.copy(defaultTarget);
+        controls.minDistance = 2.0;
+        controls.maxDistance = 16.0;
+        controls.maxPolarAngle = Math.PI / 2 - 0.02;
+
+        // ==========================================
+        // 3. แสงไฟและพื้นสตูดิโอ (Studio Lighting)
+        // ==========================================
+        const hemiLight = new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 0.85);
+        hemiLight.position.set(0, 15, 0);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
+        dirLight.position.set(6, 10, 7);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        dirLight.shadow.camera.near = 1;
+        dirLight.shadow.camera.far = 25;
+        const d = 5;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        dirLight.shadow.bias = -0.0005;
+        scene.add(dirLight);
+
+        const fillLight = new THREE.DirectionalLight(0xe0f2fe, 0.45);
+        fillLight.position.set(-7, 5, -5);
+        scene.add(fillLight);
+
+        // Ground Plane + Subtle Grid
+        const groundGeo = new THREE.PlaneGeometry(40, 40);
+        const groundMat = new THREE.ShadowMaterial({ opacity: 0.16 });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        const gridHelper = new THREE.GridHelper(18, 24, 0xcbd5e1, 0xe2e8f0);
+        gridHelper.position.y = 0.002;
+        scene.add(gridHelper);
+
+        // ==========================================
+        // 4. วัสดุ (Materials)
+        // ==========================================
+        const matTankSteel = new THREE.MeshStandardMaterial({
+            color: 0x64748b,
+            metalness: 0.45,
+            roughness: 0.5
+        });
+        const matDarkSteel = new THREE.MeshStandardMaterial({
+            color: 0x334155,
+            metalness: 0.75,
+            roughness: 0.42
+        });
+        const matCoreSteel = new THREE.MeshStandardMaterial({
+            color: 0x475569,
+            metalness: 0.82,
+            roughness: 0.35
+        });
+        const matCopperOuter = new THREE.MeshStandardMaterial({
+            color: 0xc26a2e,
+            metalness: 0.85,
+            roughness: 0.28
+        });
+        const matCopperInner = new THREE.MeshStandardMaterial({
+            color: 0xb45309,
+            metalness: 0.8,
+            roughness: 0.34
+        });
+        const matBrass = new THREE.MeshStandardMaterial({
+            color: 0xd4af37,
+            metalness: 0.9,
+            roughness: 0.22
+        });
+        const matPorcelain = new THREE.MeshStandardMaterial({
+            color: 0x5c2c16,
+            metalness: 0.1,
+            roughness: 0.18
+        });
+        const matOil = new THREE.MeshPhysicalMaterial({
+            color: 0xf59e0b,
+            transparent: true,
+            opacity: 0.32,
+            roughness: 0.08,
+            metalness: 0.0,
+            depthWrite: false
+        });
+        const matGlass = new THREE.MeshPhysicalMaterial({
+            color: 0xe0f2fe,
+            transparent: true,
+            opacity: 0.38,
+            roughness: 0.05,
+            metalness: 0.1,
+            depthWrite: false
+        });
+        const matBlueHandle = new THREE.MeshStandardMaterial({
+            color: 0x0284c7,
+            metalness: 0.2,
+            roughness: 0.4
+        });
+        const matSilicaBlue = new THREE.MeshStandardMaterial({
+            color: 0x2563eb,
+            roughness: 0.35,
+            metalness: 0.1
+        });
+        const matSilver = new THREE.MeshStandardMaterial({
+            color: 0xcbd5e1,
+            metalness: 0.85,
+            roughness: 0.28
+        });
+
+        // Create procedural subtle copper winding texture
+        function createWindingTexture() {
+            const c = document.createElement('canvas');
+            c.width = 128;
+            c.height = 128;
+            const ctx = c.getContext('2d');
+            for (let y = 0; y < 128; y += 6) {
+                const grad = ctx.createLinearGradient(0, y, 0, y + 6);
+                grad.addColorStop(0, '#7c2d12');
+                grad.addColorStop(0.5, '#ea580c');
+                grad.addColorStop(1, '#7c2d12');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, y, 128, 6);
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(1, 3);
+            return tex;
+        }
+        const windingTex = createWindingTexture();
+        matCopperOuter.bumpMap = windingTex;
+        matCopperOuter.bumpScale = 0.03;
+
+        // ==========================================
+        // 5. สร้างโมเดล 3D หม้อแปลงไฟฟ้า (14 ส่วนประกอบ)
+        // ==========================================
+        const transformer = new THREE.Group();
+        scene.add(transformer);
+
+        // Helper for shadows
+        function setShadow(mesh, cast = true, receive = true) {
+            mesh.castShadow = cast;
+            mesh.receiveShadow = receive;
+            return mesh;
+        }
+
+        // --- Skid Base (ฐานรอง) ---
+        [-0.95, 0.95].forEach(x => {
+            const skid = setShadow(new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 2.0), matDarkSteel));
+            skid.position.set(x, 0.06, 0);
+            transformer.add(skid);
+        });
+
+        // --- 1. Main Tank (ตัวถังหม้อแปลง) ---
+        const tankGroup = new THREE.Group();
+        transformer.add(tankGroup);
+
+        const tankW = 2.8, tankH = 1.95, tankD = 1.8;
+        const wallT = 0.07;
+
+        // Bottom, Back, Left, Right walls (always visible)
+        const bottomPlate = setShadow(new THREE.Mesh(new THREE.BoxGeometry(tankW, wallT, tankD), matTankSteel));
+        bottomPlate.position.set(0, 0.12 + wallT / 2, 0);
+        tankGroup.add(bottomPlate);
+
+        const backWall = setShadow(new THREE.Mesh(new THREE.BoxGeometry(tankW, tankH, wallT), matTankSteel));
+        backWall.position.set(0, 0.12 + tankH / 2, -tankD / 2 + wallT / 2);
+        tankGroup.add(backWall);
+
+        const leftWall = setShadow(new THREE.Mesh(new THREE.BoxGeometry(wallT, tankH, tankD), matTankSteel));
+        leftWall.position.set(-tankW / 2 + wallT / 2, 0.12 + tankH / 2, 0);
+        tankGroup.add(leftWall);
+
+        const rightWall = setShadow(new THREE.Mesh(new THREE.BoxGeometry(wallT, tankH, tankD), matTankSteel));
+        rightWall.position.set(tankW / 2 - wallT / 2, 0.12 + tankH / 2, 0);
+        tankGroup.add(rightWall);
+
+        // Front wall (toggleable for Cutaway mode!)
+        const frontWall = setShadow(new THREE.Mesh(new THREE.BoxGeometry(tankW, tankH, wallT), matTankSteel));
+        frontWall.position.set(0, 0.12 + tankH / 2, tankD / 2 - wallT / 2);
+        frontWall.visible = false; // Start in Cutaway mode so users immediately see inside!
+        tankGroup.add(frontWall);
+
+        // Cutaway border frame (highlights the cut edges when open)
+        const cutFrameMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4, metalness: 0.3 });
+        const cutFrame = new THREE.Group();
+        const cfLeft = new THREE.Mesh(new THREE.BoxGeometry(wallT + 0.01, tankH, 0.02), cutFrameMat);
+        cfLeft.position.set(-tankW / 2 + wallT / 2, 0.12 + tankH / 2, tankD / 2 - 0.01);
+        const cfRight = cfLeft.clone();
+        cfRight.position.x = tankW / 2 - wallT / 2;
+        const cfBot = new THREE.Mesh(new THREE.BoxGeometry(tankW, wallT + 0.01, 0.02), cutFrameMat);
+        cfBot.position.set(0, 0.12 + wallT / 2, tankD / 2 - 0.01);
+        cutFrame.add(cfLeft, cfRight, cfBot);
+        tankGroup.add(cutFrame);
+
+        // Top Lid & Bolts (ฝาถังและน็อต)
+        const lid = setShadow(new THREE.Mesh(new THREE.BoxGeometry(tankW + 0.18, 0.09, tankD + 0.18), matDarkSteel));
+        lid.position.set(0, 0.12 + tankH + 0.045, 0);
+        tankGroup.add(lid);
+
+        const boltGeo = new THREE.CylinderGeometry(0.028, 0.028, 0.045, 6);
+        for (let bx = -1.38; bx <= 1.38; bx += 0.345) {
+            [-0.9, 0.9].forEach(bz => {
+                const bolt = new THREE.Mesh(boltGeo, matSilver);
+                bolt.position.set(bx, 0.12 + tankH + 0.1, bz);
+                tankGroup.add(bolt);
+            });
+        }
+        for (let bz = -0.6; bz <= 0.6; bz += 0.3) {
+            [-1.38, 1.38].forEach(bx => {
+                const bolt = new THREE.Mesh(boltGeo, matSilver);
+                bolt.position.set(bx, 0.12 + tankH + 0.1, bz);
+                tankGroup.add(bolt);
+            });
+        }
+
+        // --- 2. Magnetic Core (แกนเหล็ก 3 เสา) ---
+        const coreGroup = new THREE.Group();
+        transformer.add(coreGroup);
+
+        const limbPositions = [-0.78, 0, 0.78];
+        // Bottom & Top yokes
+        const bottomYoke = setShadow(new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.22, 0.42), matCoreSteel));
+        bottomYoke.position.set(0, 0.36, 0);
+        coreGroup.add(bottomYoke);
+
+        const topYoke = setShadow(new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.22, 0.42), matCoreSteel));
+        topYoke.position.set(0, 1.68, 0);
+        coreGroup.add(topYoke);
+
+        // 3 Limbs
+        limbPositions.forEach(lx => {
+            const limb = setShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 1.25, 16), matCoreSteel));
+            limb.position.set(lx, 1.02, 0);
+            coreGroup.add(limb);
+        });
+
+        // Core Clamps
+        [-0.24, 0.24].forEach(zOff => {
+            const clamp = setShadow(new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.08, 0.05), matDarkSteel));
+            clamp.position.set(0, 1.68, zOff);
+            coreGroup.add(clamp);
+        });
+
+        // --- 3 & 4. HV Windings (ขดลวดแรงสูง) & LV Windings (ขดลวดแรงต่ำ) ---
+        const hvWindingsGroup = new THREE.Group();
+        const lvWindingsGroup = new THREE.Group();
+        transformer.add(hvWindingsGroup, lvWindingsGroup);
+
+        limbPositions.forEach((lx, idx) => {
+            // LV Winding (Inner coil)
+            const lvGeo = new THREE.CylinderGeometry(0.245, 0.245, 1.02, 32, 1, false);
+            const lvMesh = setShadow(new THREE.Mesh(lvGeo, matCopperInner));
+            lvMesh.position.set(lx, 1.02, 0);
+            lvWindingsGroup.add(lvMesh);
+
+            // Insulation barrier rings (Pressboard)
+            [0.5, 1.54].forEach(ry => {
+                const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.04, 32), new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 }));
+                ring.position.set(lx, ry, 0);
+                hvWindingsGroup.add(ring);
+            });
+
+            // HV Winding (Outer coil - make the right one partially cut away visually for awesome detail!)
+            const thetaLen = (idx === 2) ? Math.PI * 1.45 : Math.PI * 2;
+            const hvGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.96, 36, 1, true, (idx === 2) ? Math.PI * 0.3 : 0, thetaLen);
+            const hvMatSide = matCopperOuter.clone();
+            hvMatSide.side = THREE.DoubleSide;
+            const hvMesh = setShadow(new THREE.Mesh(hvGeo, hvMatSide));
+            hvMesh.position.set(lx, 1.02, 0);
+            hvWindingsGroup.add(hvMesh);
+
+            // Vertical busbar leads going up to lid
+            const lead = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.52, 8), matBrass);
+            lead.position.set(lx, 1.78, -0.35);
+            hvWindingsGroup.add(lead);
+        });
+
+        // --- 5. Transformer Oil (น้ำมันหม้อแปลง) ---
+        const oilMesh = new THREE.Mesh(new THREE.BoxGeometry(tankW - 0.16, 1.62, tankD - 0.16), matOil);
+        oilMesh.position.set(0, 0.19 + 0.81, 0);
+        transformer.add(oilMesh);
+
+        // --- 6. Cooling Radiators (ครีบระบายความร้อน ซ้าย-ขวา) ---
+        const radGroup = new THREE.Group();
+        transformer.add(radGroup);
+
+        function buildRadiatorBank(sideSign) {
+            const bank = new THREE.Group();
+            const baseX = sideSign * (tankW / 2 + 0.36);
+            // Headers (top & bottom pipes)
+            [-0.5, 0.5].forEach(hy => {
+                const pipe = setShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.42, 12), matTankSteel));
+                pipe.rotation.z = Math.PI / 2;
+                pipe.position.set(sideSign * (tankW / 2 + 0.18), 1.1 + hy, 0);
+                bank.add(pipe);
+            });
+            // Fins
+            for (let i = -3; i <= 3; i++) {
+                const fin = setShadow(new THREE.Mesh(new THREE.BoxGeometry(0.56, 1.32, 0.045), matTankSteel));
+                fin.position.set(baseX, 1.1, i * 0.18);
+                bank.add(fin);
+            }
+            return bank;
+        }
+        radGroup.add(buildRadiatorBank(-1));
+        radGroup.add(buildRadiatorBank(1));
+
+        // --- 7. Conservator Tank (ถังพักน้ำมัน) ---
+        const consGroup = new THREE.Group();
+        transformer.add(consGroup);
+
+        const consPos = new THREE.Vector3(1.05, 3.55, -0.88);
+        // Cylindrical body (shifted rear-right & elevated to clear HV bushings)
+        const consBody = setShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.25, 28), matTankSteel));
+        consBody.rotation.z = Math.PI / 2;
+        consBody.position.copy(consPos);
+        consGroup.add(consBody);
+
+        // End caps
+        [-0.625, 0.625].forEach(cx => {
+            const cap = setShadow(new THREE.Mesh(new THREE.SphereGeometry(0.35, 20, 16, 0, Math.PI * 2, 0, Math.PI / 2), matTankSteel));
+            cap.rotation.z = cx > 0 ? -Math.PI / 2 : Math.PI / 2;
+            cap.scale.set(1, 0.4, 1);
+            cap.position.set(consPos.x + cx, consPos.y, consPos.z);
+            consGroup.add(cap);
+        });
+
+        // Oil level sight glass on front of conservator
+        const gaugeRim = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 20), matDarkSteel);
+        gaugeRim.rotation.x = Math.PI / 2;
+        gaugeRim.position.set(consPos.x - 0.1, consPos.y, consPos.z + 0.34);
+        consGroup.add(gaugeRim);
+
+        const gaugeFace = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.045, 20), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.2 }));
+        gaugeFace.rotation.x = Math.PI / 2;
+        gaugeFace.position.copy(gaugeRim.position);
+        consGroup.add(gaugeFace);
+
+        // Sturdy steel support brackets on rear-right edge of main tank lid
+        [0.65, 1.25].forEach(bx => {
+            const leg = setShadow(new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.15, 0.08), matDarkSteel));
+            leg.position.set(bx, 2.73, -0.82);
+            consGroup.add(leg);
+        });
+
+        // --- 8. Buchholz Relay (บุคโฮลซ์รีเลย์) ---
+        const buchholzGroup = new THREE.Group();
+        transformer.add(buchholzGroup);
+
+        // Connecting pipe from main tank lid to conservator (routed rear-right)
+        const pipeVert = setShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.62, 16), matSilver));
+        pipeVert.position.set(0.85, 2.47, -0.58);
+        buchholzGroup.add(pipeVert);
+
+        const pipeHoriz = setShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.66, 16), matSilver));
+        pipeHoriz.rotation.x = 0.68;
+        pipeHoriz.position.set(0.85, 3.04, -0.73);
+        buchholzGroup.add(pipeHoriz);
+
+        // Relay body
+        const relayBox = setShadow(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.2, 0.22), matDarkSteel));
+        relayBox.position.set(0.85, 2.75, -0.58);
+        buchholzGroup.add(relayBox);
+
+        const relayGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.04, 16), matGlass);
+        relayGlass.rotation.x = Math.PI / 2;
+        relayGlass.position.set(0.85, 2.75, -0.47);
+        buchholzGroup.add(relayGlass);
+
+        // --- 9. Breather (ชุดกรองความชื้น / Silica Gel) ---
+        const breatherGroup = new THREE.Group();
+        transformer.add(breatherGroup);
+
+        // Bent pipe from conservator right side
+        const bPipe1 = setShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.4, 12), matSilver));
+        bPipe1.rotation.z = Math.PI / 2;
+        bPipe1.position.set(1.88, 3.55, -0.88);
+        breatherGroup.add(bPipe1);
+
+        const bPipe2 = setShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.36, 12), matSilver));
+        bPipe2.position.set(2.05, 3.38, -0.88);
+        breatherGroup.add(bPipe2);
+
+        // Top & bottom metal caps
+        const brTop = setShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 16), matSilver));
+        brTop.position.set(2.05, 3.2, -0.88);
+        breatherGroup.add(brTop);
+
+        const brBot = setShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 16), matSilver));
+        brBot.position.set(2.05, 2.84, -0.88);
+        breatherGroup.add(brBot);
+
+        // Silica Gel core (blue)
+        const silica = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.088, 0.31, 16), matSilicaBlue);
+        silica.position.set(2.05, 3.02, -0.88);
+        breatherGroup.add(silica);
+
+        // Outer glass cylinder
+        const brGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.33, 20), matGlass);
+        brGlass.position.set(2.05, 3.02, -0.88);
+        breatherGroup.add(brGlass);
+
+        // --- Helper for Porcelain Bushings ---
+        function createBushing(height, radius, sheds) {
+            const g = new THREE.Group();
+            const base = setShadow(new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.15, radius * 1.25, 0.08, 16), matDarkSteel));
+            base.position.y = 0.04;
+            g.add(base);
+
+            const core = setShadow(new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.65, radius * 0.72, height, 16), matPorcelain));
+            core.position.y = height / 2 + 0.06;
+            g.add(core);
+
+            for (let i = 0; i < sheds; i++) {
+                const sy = 0.12 + i * ((height - 0.14) / sheds);
+                const shed = setShadow(new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.7, radius * 1.22, 0.048, 20), matPorcelain));
+                shed.position.y = sy;
+                g.add(shed);
+            }
+
+            const term = setShadow(new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.25, radius * 0.25, 0.18, 12), matBrass));
+            term.position.y = height + 0.14;
+            g.add(term);
+
+            return g;
+        }
+
+        // --- 10. HV Bushings (บุชชิ่งแรงสูง 3 ตัว) ---
+        const hvBushingGroup = new THREE.Group();
+        [-1.05, -0.6, -0.15].forEach(bx => {
+            const b = createBushing(0.75, 0.11, 5);
+            b.position.set(bx, 2.16, -0.38);
+            hvBushingGroup.add(b);
+        });
+        transformer.add(hvBushingGroup);
+
+        // --- 11. LV Bushings (บุชชิ่งแรงต่ำ 4 ตัว) ---
+        const lvBushingGroup = new THREE.Group();
+        [-0.4, 0.0, 0.4, 0.8].forEach(bx => {
+            const b = createBushing(0.38, 0.075, 3);
+            b.position.set(bx, 2.16, 0.52);
+            lvBushingGroup.add(b);
+        });
+        transformer.add(lvBushingGroup);
+
+        // --- 12. Pressure Relief Device (วาล์วระบายแรงดัน) ---
+        const prdGroup = new THREE.Group();
+        prdGroup.position.set(-1.05, 2.16, 0.48);
+        const prdBase = setShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.08, 20), matSilver));
+        prdBase.position.y = 0.04;
+        const prdSpring = setShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.14, 16), matDarkSteel));
+        prdSpring.position.y = 0.15;
+        const prdCap = setShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.05, 20), matBrass));
+        prdCap.position.y = 0.24;
+        prdGroup.add(prdBase, prdSpring, prdCap);
+        transformer.add(prdGroup);
+
+        // --- 13. Tap Changer (ชุดปรับแท็ป) ---
+        const tapGroup = new THREE.Group();
+        tapGroup.position.set(1.05, 1.72, 0);
+        const tapWheel = setShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.07, 20), matDarkSteel));
+        tapWheel.rotation.z = Math.PI / 2;
+        tapGroup.add(tapWheel);
+        const tapShaft = setShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.8, 12), matSilver));
+        tapShaft.rotation.z = Math.PI / 2;
+        tapShaft.position.x = -0.4;
+        tapGroup.add(tapShaft);
+        transformer.add(tapGroup);
+
+        // --- 14. Drain Valve (วาล์วถ่ายน้ำมัน) ---
+        const drainGroup = new THREE.Group();
+        drainGroup.position.set(-1.42, 0.28, 0.65);
+        const dvPipe = setShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.28, 16), matSilver));
+        dvPipe.rotation.z = Math.PI / 2;
+        dvPipe.position.x = -0.14;
+        drainGroup.add(dvPipe);
+        const dvBody = setShadow(new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), matSilver));
+        dvBody.position.x = -0.16;
+        drainGroup.add(dvBody);
+        const dvStem = setShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.1, 10), matSilver));
+        dvStem.position.set(-0.16, 0.1, 0);
+        drainGroup.add(dvStem);
+        const dvHandle = setShadow(new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.055), matBlueHandle));
+        dvHandle.position.set(-0.16, 0.15, 0);
+        drainGroup.add(dvHandle);
+        transformer.add(drainGroup);
+
+        // ==========================================
+        // 6. สร้างป้ายชื่อ 3D Overlay และรายการใน Sidebar
+        // ==========================================
+        const labelsContainer = document.getElementById('labels-container');
+        const partListEl = document.getElementById('part-list');
+        const labelElements = [];
+        let activePartId = null;
+
+        PARTS_DATA.forEach((part, index) => {
+            // 3D Label DOM Element
+            const lbl = document.createElement('div');
+            lbl.className = 'label-3d';
+            lbl.innerHTML = `<span>${part.th}</span>`;
+            lbl.addEventListener('click', (e) => {
+                e.stopPropagation();
+                selectPart(part.id);
+            });
+            labelsContainer.appendChild(lbl);
+            labelElements.push({ el: lbl, pos: part.labelPos, id: part.id });
+
+            // Sidebar List Item
+            const item = document.createElement('button');
+            item.className = 'w-full text-left px-3 py-2 rounded-xl text-xs transition flex items-center justify-between gap-2 hover:bg-sky-50 border border-transparent';
+            item.dataset.partId = part.id;
+            item.innerHTML = `
+                <div class="truncate">
+                    <div class="font-semibold text-slate-800 truncate">${index + 1}. ${part.th}</div>
+                    <div class="text-[10px] text-slate-500 truncate">${part.en}</div>
+                </div>
+                <i class="fa-solid fa-chevron-right text-[10px] text-slate-300"></i>
+            `;
+            item.addEventListener('click', () => {
+                selectPart(part.id);
+                // On mobile close sidebar after selection
+                if (window.innerWidth < 768) {
+                    sidebar.classList.add('translate-x-[120%]');
+                }
+            });
+            partListEl.appendChild(item);
+        });
+
+        // ==========================================
+        // 7. ฟังก์ชันโต้ตอบและการเคลื่อนกล้องอย่างนุ่มนวล
+        // ==========================================
+        let isCutaway = true;
+        let showOil = true;
+        let showLabels = true;
+        let autoRotate = false;
+
+        let camGoalPos = null;
+        let camGoalTarget = null;
+
+        function selectPart(id) {
+            const part = PARTS_DATA.find(p => p.id === id);
+            if (!part) return;
+            activePartId = id;
+
+            // Stop auto-rotate when focusing on a part
+            if (autoRotate) toggleAutoRotate(false);
+
+            // Smooth camera transition
+            camGoalPos = part.camPos.clone();
+            camGoalTarget = part.target.clone();
+
+            // Update info card
+            document.getElementById('info-category').textContent = part.category;
+            document.getElementById('info-title-th').textContent = part.th;
+            document.getElementById('info-title-en').textContent = part.en;
+            document.getElementById('info-desc').textContent = part.desc;
+            const card = document.getElementById('info-card');
+            card.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-4');
+
+            // Highlight active label & sidebar item
+            labelElements.forEach(l => l.el.classList.toggle('active', l.id === id));
+            document.querySelectorAll('#part-list button').forEach(btn => {
+                const isAct = btn.dataset.partId === id;
+                btn.classList.toggle('bg-sky-50', isAct);
+                btn.classList.toggle('border-sky-300', isAct);
+            });
+        }
+
+        function closeInfoCard() {
+            activePartId = null;
+            const card = document.getElementById('info-card');
+            card.classList.add('opacity-0', 'pointer-events-none', 'translate-y-4');
+            labelElements.forEach(l => l.el.classList.remove('active'));
+            document.querySelectorAll('#part-list button').forEach(btn => {
+                btn.classList.remove('bg-sky-50', 'border-sky-300');
+            });
+        }
+
+        // Cancel smooth transition if user drags camera manually
+        controls.addEventListener('start', () => {
+            camGoalPos = null;
+            camGoalTarget = null;
+        });
+
+        // Buttons Event Listeners
+        const btnCutaway = document.getElementById('btn-cutaway');
+        btnCutaway.addEventListener('click', () => {
+            isCutaway = !isCutaway;
+            frontWall.visible = !isCutaway;
+            cutFrame.visible = isCutaway;
+            btnCutaway.className = isCutaway
+                ? 'px-3 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition bg-sky-600 text-white shadow-sm hover:bg-sky-700'
+                : 'px-3 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200';
+        });
+
+        const btnOil = document.getElementById('btn-oil');
+        btnOil.addEventListener('click', () => {
+            showOil = !showOil;
+            oilMesh.visible = showOil;
+            btnOil.className = showOil
+                ? 'px-3 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition bg-amber-500 text-white shadow-sm hover:bg-amber-600'
+                : 'px-3 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200';
+        });
+
+        const btnLabels = document.getElementById('btn-labels');
+        btnLabels.addEventListener('click', () => {
+            showLabels = !showLabels;
+            labelsContainer.style.display = showLabels ? 'block' : 'none';
+            btnLabels.className = showLabels
+                ? 'px-3 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition bg-slate-800 text-white shadow-sm hover:bg-slate-900'
+                : 'px-3 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200';
+        });
+
+        const btnRotate = document.getElementById('btn-rotate');
+        function toggleAutoRotate(state) {
+            autoRotate = typeof state === 'boolean' ? state : !autoRotate;
+            controls.autoRotate = autoRotate;
+            controls.autoRotateSpeed = 1.8;
+            btnRotate.className = autoRotate
+                ? 'px-3 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition bg-emerald-600 text-white shadow-sm hover:bg-emerald-700'
+                : 'px-3 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200';
+        }
+        btnRotate.addEventListener('click', () => toggleAutoRotate());
+
+        document.getElementById('btn-reset').addEventListener('click', () => {
+            camGoalPos = defaultCamPos.clone();
+            camGoalTarget = defaultTarget.clone();
+            closeInfoCard();
+        });
+
+        document.getElementById('btn-close-info').addEventListener('click', closeInfoCard);
+
+        const sidebar = document.getElementById('sidebar');
+        document.getElementById('btn-toggle-sidebar').addEventListener('click', () => {
+            sidebar.classList.toggle('translate-x-[120%]');
+        });
+
+        // ==========================================
+        // 8. Animation Loop & Project 3D Labels to 2D
+        // ==========================================
+        const tempVec = new THREE.Vector3();
+
+        function updateLabels() {
+            if (!showLabels) return;
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            labelElements.forEach(item => {
+                tempVec.copy(item.pos);
+                tempVec.project(camera);
+                if (tempVec.z > 1) {
+                    item.el.style.display = 'none';
+                } else {
+                    const x = (tempVec.x * 0.5 + 0.5) * w;
+                    const y = (-tempVec.y * 0.5 + 0.5) * h;
+                    item.el.style.display = 'flex';
+                    item.el.style.left = `${x}px`;
+                    item.el.style.top = `${y}px`;
+                }
+            });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (camGoalPos && camGoalTarget) {
+                camera.position.lerp(camGoalPos, 0.08);
+                controls.target.lerp(camGoalTarget, 0.08);
+                if (camera.position.distanceTo(camGoalPos) < 0.03 && controls.target.distanceTo(camGoalTarget) < 0.03) {
+                    camGoalPos = null;
+                    camGoalTarget = null;
+                }
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+            updateLabels();
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        window.onload = function () {
+            animate();
+        };
+    </script>
+</body>
+</html>
